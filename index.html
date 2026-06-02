@@ -39,7 +39,6 @@
             font-size: 16px;
             min-height: 24px;
             word-break: break-all;
-            transition: color 0.2s;
         }
         .display .result {
             color: #f0f6fc;
@@ -47,10 +46,9 @@
             font-weight: 300;
             margin-top: 4px;
             word-break: break-all;
-            transition: font-size 0.15s;
         }
-        .display .result.small { font-size: 26px; }
-        .display .result.xsmall { font-size: 20px; }
+        .display .result.small { font-size: 28px; }
+        .display .result.xsmall { font-size: 22px; }
         .buttons {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
@@ -62,10 +60,11 @@
             border: none;
             border-radius: 12px;
             cursor: pointer;
-            transition: all 0.12s;
             font-weight: 500;
+            transition: all 0.1s;
+            user-select: none;
         }
-        button:active { transform: scale(0.93); }
+        button:active { transform: scale(0.92); opacity: 0.85; }
         .num {
             background: #21262d;
             color: #f0f6fc;
@@ -76,11 +75,20 @@
             color: #58a6ff;
         }
         .op:hover { background: #25507a; }
-        .clear, .backspace {
+        .op.active {
+            background: #58a6ff;
+            color: #0d1117;
+        }
+        .clear {
             background: #3a1f1f;
             color: #f85149;
         }
-        .clear:hover, .backspace:hover { background: #4f2828; }
+        .clear:hover { background: #4f2828; }
+        .backspace {
+            background: #3a1f1f;
+            color: #f85149;
+        }
+        .backspace:hover { background: #4f2828; }
         .equals {
             background: #238636;
             color: #fff;
@@ -101,12 +109,8 @@
             border-radius: 8px;
             font-size: 13px;
             cursor: pointer;
-            transition: all 0.15s;
         }
-        .history-btn:hover {
-            background: #21262d;
-            color: #f0f6fc;
-        }
+        .history-btn:hover { background: #21262d; color: #f0f6fc; }
         .history-overlay {
             display: none;
             position: fixed;
@@ -141,13 +145,11 @@
         .history-list::-webkit-scrollbar { width: 4px; }
         .history-list::-webkit-scrollbar-thumb { background: #30363d; border-radius: 4px; }
         .history-item {
-            padding: 10px 0;
+            padding: 8px 10px;
             border-bottom: 1px solid #21262d;
             text-align: right;
             cursor: pointer;
-            transition: background 0.1s;
             border-radius: 6px;
-            padding: 8px 10px;
         }
         .history-item:hover { background: #21262d; }
         .history-item .h-expr { color: #8b949e; font-size: 13px; }
@@ -158,10 +160,7 @@
             padding: 32px 0;
             font-size: 14px;
         }
-        .history-actions {
-            display: flex;
-            gap: 8px;
-        }
+        .history-actions { display: flex; gap: 8px; }
         .history-actions button {
             flex: 1;
             padding: 10px;
@@ -195,7 +194,7 @@
 <body>
     <div class="calculator" id="app">
         <div class="top-row">
-            <span style="color:#484f58;font-size:13px;font-weight:500;"> CALC</span>
+            <span style="color:#484f58;font-size:13px;font-weight:500;">⚡ CALC</span>
             <button class="history-btn" onclick="toggleHistory()">📋 History</button>
         </div>
         <div class="display" id="display">
@@ -205,7 +204,7 @@
         <div class="buttons">
             <button class="clear span2" onclick="clearAll()">AC</button>
             <button class="backspace" onclick="backspace()">⌫</button>
-            <button class="op" onclick="inputOp('÷')">÷</button>
+            <button class="op" id="opBtn" onclick="inputOp('÷')">÷</button>
 
             <button class="num" onclick="inputNum('7')">7</button>
             <button class="num" onclick="inputNum('8')">8</button>
@@ -222,15 +221,13 @@
             <button class="num" onclick="inputNum('3')">3</button>
             <button class="op" onclick="inputOp('+')">+</button>
 
-            <button class="num" onclick="inputNum('0')">0</button>
+            <button class="num span2" onclick="inputNum('0')">0</button>
             <button class="num" onclick="inputDot()">.</button>
-            <button class="num" onclick="toggleSign()">±</button>
             <button class="equals" onclick="calculate()">=</button>
         </div>
         <div class="badge">⌨️ keyboard supported</div>
     </div>
 
-    <!-- History Overlay -->
     <div class="history-overlay" id="historyOverlay" onclick="closeHistory(event)">
         <div class="history-panel" onclick="event.stopPropagation()">
             <h3>📋 History</h3>
@@ -245,109 +242,144 @@
     </div>
 
     <script>
-        const state = {
-            current: '0',
-            expression: '',
-            operator: null,
-            prev: null,
-            justEvaluated: false,
-            history: JSON.parse(localStorage.getItem('calcHistory') || '[]'),
+        const calc = {
+            current: '0',       // what's shown on screen
+            expression: '',     // the expression line (e.g. "456 × ")
+            operator: null,     // current operator (+, −, ×, ÷)
+            prev: null,         // left operand
+            waitingForOperand: false,  // TRUE after operator pressed — next digit starts fresh
+            justEvaluated: false,      // TRUE after = pressed — next digit starts fresh
             error: false,
+            history: JSON.parse(localStorage.getItem('calcHistory') || '[]'),
         };
 
         const resultEl = document.getElementById('result');
         const exprEl = document.getElementById('expression');
 
         function render() {
-            resultEl.textContent = state.current;
-            exprEl.textContent = state.expression;
-            // Auto-shrink long numbers
-            const len = state.current.replace(/[-,.]/g,'').length;
+            resultEl.textContent = calc.current;
+            exprEl.textContent = calc.expression;
+
+            const len = calc.current.replace(/[-,.]/g, '').length;
             resultEl.className = 'result' + (len > 10 ? ' xsmall' : len > 7 ? ' small' : '');
         }
 
+        // ---- Digit Input ----
         function inputNum(n) {
-            if (state.error) { clearAll(); return; }
-            if (state.justEvaluated) {
-                state.current = n;
-                state.expression = '';
-                state.justEvaluated = false;
+            if (calc.error) { clearAll(); return; }
+
+            if (calc.justEvaluated) {
+                // After =, start a brand-new calculation
+                calc.current = n;
+                calc.expression = '';
+                calc.operator = null;
+                calc.prev = null;
+                calc.justEvaluated = false;
+                calc.waitingForOperand = false;
                 render();
                 return;
             }
-            if (state.current === '0' && n !== '.') {
-                state.current = n;
+
+            if (calc.waitingForOperand) {
+                // After operator press — start new operand
+                calc.current = n;
+                calc.waitingForOperand = false;
+                render();
+                return;
+            }
+
+            // Normal append
+            if (calc.current === '0') {
+                calc.current = n;
             } else {
-                if (state.current.replace(/[.-]/g,'').length >= 15) return;
-                state.current += n;
+                if (calc.current.replace(/[-\d]/g, '').length >= 15) return; // max digits
+                calc.current += n;
             }
             render();
         }
 
         function inputDot() {
-            if (state.error) { clearAll(); return; }
-            if (state.justEvaluated) {
-                state.current = '0.';
-                state.expression = '';
-                state.justEvaluated = false;
+            if (calc.error) { clearAll(); return; }
+            if (calc.justEvaluated || calc.waitingForOperand) {
+                calc.current = '0.';
+                calc.expression = '';
+                calc.operator = null;
+                calc.prev = null;
+                calc.justEvaluated = false;
+                calc.waitingForOperand = false;
                 render();
                 return;
             }
-            if (!state.current.includes('.')) {
-                state.current += '.';
+            if (!calc.current.includes('.')) {
+                calc.current += '.';
             }
             render();
         }
 
-        function toggleSign() {
-            if (state.error || state.current === '0') return;
-            state.current = state.current.startsWith('-')
-                ? state.current.slice(1)
-                : '-' + state.current;
-            render();
-        }
-
+        // ---- Operator ----
         function inputOp(op) {
-            if (state.error) { clearAll(); return; }
-            if (state.justEvaluated) {
-                state.operator = op;
-                state.prev = state.current;
-                state.expression = state.current + ' ' + op + ' ';
-                state.justEvaluated = false;
+            if (calc.error) { clearAll(); return; }
+
+            const cur = parseFloat(calc.current);
+            if (isNaN(cur)) return;
+
+            if (calc.justEvaluated) {
+                // After =, chain with the result
+                calc.operator = op;
+                calc.prev = calc.current;
+                calc.expression = calc.current + ' ' + op + ' ';
+                calc.justEvaluated = false;
+                calc.waitingForOperand = true;
                 render();
                 return;
             }
-            if (state.operator) {
+
+            if (calc.operator && !calc.waitingForOperand) {
+                // Chain calculation: 5 + 3 − ... evaluates 5+3 first
                 calculate(true);
-                state.operator = op;
-                state.expression = state.prev + ' ' + op + ' ';
+                calc.operator = op;
+                calc.expression = calc.prev + ' ' + op + ' ';
+                calc.waitingForOperand = true;
                 render();
                 return;
             }
-            state.operator = op;
-            state.prev = state.current;
-            state.expression = state.current + ' ' + op + ' ';
+
+            // Fresh operator
+            calc.operator = op;
+            calc.prev = calc.current;
+            calc.expression = calc.current + ' ' + op + ' ';
+            calc.waitingForOperand = true;
             render();
         }
 
+        // ---- Calculate ----
         function calculate(chaining) {
-            if (state.error) return;
-            if (!state.operator) return;
+            if (calc.error) return;
+            if (!calc.operator) {
+                // No operator? Show current as result (just = press)
+                if (!chaining) {
+                    calc.expression = calc.current + ' =';
+                    calc.justEvaluated = true;
+                    render();
+                }
+                return;
+            }
 
-            const a = parseFloat(state.prev);
-            const b = parseFloat(state.current);
+            // If waiting, use prev for the right operand (user pressed = right after op)
+            const b = calc.waitingForOperand ? parseFloat(calc.prev) : parseFloat(calc.current);
+            const a = parseFloat(calc.prev);
             if (isNaN(a) || isNaN(b)) return;
 
             let result;
-            switch (state.operator) {
+            switch (calc.operator) {
                 case '+': result = a + b; break;
                 case '−': result = a - b; break;
                 case '×': result = a * b; break;
                 case '÷':
                     if (b === 0) {
-                        state.error = true;
-                        state.current = 'Error';
-                        state.expression = 'Cannot divide by zero';
+                        calc.error = true;
+                        calc.current = 'Error';
+                        calc.expression = 'Cannot divide by zero';
                         render();
                         document.getElementById('display').classList.add('error-shake');
                         setTimeout(() => document.getElementById('display').classList.remove('error-shake'), 300);
@@ -358,71 +390,79 @@
                 default: return;
             }
 
-            // Handle floating point precision
+            // Round to avoid floating point noise
             result = parseFloat(result.toPrecision(12));
 
-            const fullExpr = state.prev + ' ' + state.operator + ' ' + state.current + ' =';
+            const opDisplay = calc.expression.trim();
+            const rightOp = calc.waitingForOperand ? calc.prev : calc.current;
+            const fullExpr = opDisplay + ' ' + rightOp + ' =';
             const displayResult = Number.isInteger(result) ? result.toString() : result.toString();
 
-            state.current = displayResult;
+            calc.current = displayResult;
             if (!chaining) {
-                state.expression = fullExpr;
+                calc.expression = fullExpr;
                 addHistory(fullExpr, displayResult);
             }
-            state.prev = displayResult;
-            state.operator = null;
-            state.justEvaluated = true;
+            calc.prev = displayResult;
+            calc.operator = null;
+            calc.waitingForOperand = false;
+            calc.justEvaluated = true;
             render();
         }
 
+        // ---- Clear / Backspace ----
         function clearAll() {
-            state.current = '0';
-            state.expression = '';
-            state.operator = null;
-            state.prev = null;
-            state.justEvaluated = false;
-            state.error = false;
+            calc.current = '0';
+            calc.expression = '';
+            calc.operator = null;
+            calc.prev = null;
+            calc.waitingForOperand = false;
+            calc.justEvaluated = false;
+            calc.error = false;
             document.getElementById('display').classList.remove('error-shake');
             render();
         }
 
         function backspace() {
-            if (state.error) { clearAll(); return; }
-            if (state.justEvaluated) { clearAll(); return; }
-            if (state.current.length <= 1 || (state.current.length === 2 && state.current.startsWith('-'))) {
-                state.current = '0';
+            if (calc.error) { clearAll(); return; }
+            if (calc.justEvaluated || calc.waitingForOperand) { clearAll(); return; }
+            if (calc.current.length <= 1 || (calc.current.length === 2 && calc.current.startsWith('-'))) {
+                calc.current = '0';
             } else {
-                state.current = state.current.slice(0, -1);
+                calc.current = calc.current.slice(0, -1);
             }
             render();
         }
 
-        // History
+        // ---- History ----
         function addHistory(expr, result) {
-            state.history.unshift({ expr, result, ts: Date.now() });
-            if (state.history.length > 50) state.history.pop();
-            localStorage.setItem('calcHistory', JSON.stringify(state.history));
+            calc.history.unshift({ expr, result, ts: Date.now() });
+            if (calc.history.length > 50) calc.history.pop();
+            localStorage.setItem('calcHistory', JSON.stringify(calc.history));
             renderHistory();
         }
 
         function renderHistory() {
             const list = document.getElementById('historyList');
-            if (state.history.length === 0) {
+            if (calc.history.length === 0) {
                 list.innerHTML = '<div class="history-empty">No calculations yet</div>';
                 return;
             }
-            list.innerHTML = state.history.map(h =>
+            list.innerHTML = calc.history.map(h =>
                 `<div class="history-item" onclick="recall('${h.result.replace(/'/g, "\\'")}')">
-                    <div class="h-expr">${escapeHtml(h.expr)}</div>
-                    <div class="h-result">${escapeHtml(h.result)}</div>
+                    <div class="h-expr">${escHtml(h.expr)}</div>
+                    <div class="h-result">${escHtml(h.result)}</div>
                 </div>`
             ).join('');
         }
 
         function recall(val) {
-            state.current = val;
-            state.justEvaluated = true;
-            state.error = false;
+            calc.current = val;
+            calc.operator = null;
+            calc.prev = null;
+            calc.waitingForOperand = false;
+            calc.justEvaluated = true;
+            calc.error = false;
             render();
             closeHistory();
         }
@@ -438,16 +478,16 @@
         }
 
         function clearHistory() {
-            state.history = [];
+            calc.history = [];
             localStorage.removeItem('calcHistory');
             renderHistory();
         }
 
-        function escapeHtml(s) {
-            return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        function escHtml(s) {
+            return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         }
 
-        // Keyboard support
+        // ---- Keyboard ----
         document.addEventListener('keydown', e => {
             if (document.getElementById('historyOverlay').classList.contains('open')) {
                 if (e.key === 'Escape') closeHistory();
