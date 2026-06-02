@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculator</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: #0d1117;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        .calculator {
+            background: #161b22;
+            border-radius: 24px;
+            padding: 28px;
+            width: 340px;
+            box-shadow: 0 8px 40px rgba(0,0,0,0.4);
+            border: 1px solid #30363d;
+        }
+        .display {
+            background: #0d1117;
+            border-radius: 16px;
+            padding: 20px 24px;
+            margin-bottom: 20px;
+            text-align: right;
+            border: 1px solid #21262d;
+            min-height: 100px;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+        }
+        .display .expression {
+            color: #8b949e;
+            font-size: 16px;
+            min-height: 24px;
+            word-break: break-all;
+            transition: color 0.2s;
+        }
+        .display .result {
+            color: #f0f6fc;
+            font-size: 36px;
+            font-weight: 300;
+            margin-top: 4px;
+            word-break: break-all;
+            transition: font-size 0.15s;
+        }
+        .display .result.small { font-size: 26px; }
+        .display .result.xsmall { font-size: 20px; }
+        .buttons {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+        }
+        button {
+            padding: 18px 0;
+            font-size: 20px;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.12s;
+            font-weight: 500;
+        }
+        button:active { transform: scale(0.93); }
+        .num {
+            background: #21262d;
+            color: #f0f6fc;
+        }
+        .num:hover { background: #30363d; }
+        .op {
+            background: #1f3859;
+            color: #58a6ff;
+        }
+        .op:hover { background: #25507a; }
+        .clear, .backspace {
+            background: #3a1f1f;
+            color: #f85149;
+        }
+        .clear:hover, .backspace:hover { background: #4f2828; }
+        .equals {
+            background: #238636;
+            color: #fff;
+        }
+        .equals:hover { background: #2ea043; }
+        .span2 { grid-column: span 2; }
+        .top-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        .history-btn {
+            background: transparent;
+            border: 1px solid #30363d;
+            color: #8b949e;
+            padding: 6px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .history-btn:hover {
+            background: #21262d;
+            color: #f0f6fc;
+        }
+        .history-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.6);
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        .history-overlay.open { display: flex; }
+        .history-panel {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 20px;
+            padding: 24px;
+            width: 340px;
+            max-height: 480px;
+            display: flex;
+            flex-direction: column;
+        }
+        .history-panel h3 {
+            color: #f0f6fc;
+            font-size: 18px;
+            margin-bottom: 12px;
+            font-weight: 500;
+        }
+        .history-list {
+            flex: 1;
+            overflow-y: auto;
+            margin-bottom: 12px;
+        }
+        .history-list::-webkit-scrollbar { width: 4px; }
+        .history-list::-webkit-scrollbar-thumb { background: #30363d; border-radius: 4px; }
+        .history-item {
+            padding: 10px 0;
+            border-bottom: 1px solid #21262d;
+            text-align: right;
+            cursor: pointer;
+            transition: background 0.1s;
+            border-radius: 6px;
+            padding: 8px 10px;
+        }
+        .history-item:hover { background: #21262d; }
+        .history-item .h-expr { color: #8b949e; font-size: 13px; }
+        .history-item .h-result { color: #f0f6fc; font-size: 22px; font-weight: 300; }
+        .history-empty {
+            color: #484f58;
+            text-align: center;
+            padding: 32px 0;
+            font-size: 14px;
+        }
+        .history-actions {
+            display: flex;
+            gap: 8px;
+        }
+        .history-actions button {
+            flex: 1;
+            padding: 10px;
+            font-size: 14px;
+            border-radius: 10px;
+        }
+        .clear-history {
+            background: #3a1f1f;
+            color: #f85149;
+        }
+        .clear-history:hover { background: #4f2828; }
+        .close-history {
+            background: #21262d;
+            color: #8b949e;
+        }
+        .close-history:hover { background: #30363d; color: #f0f6fc; }
+        .error-shake { animation: shake 0.3s ease; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-6px); }
+            75% { transform: translateX(6px); }
+        }
+        .badge {
+            color: #484f58;
+            font-size: 11px;
+            text-align: center;
+            margin-top: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="calculator" id="app">
+        <div class="top-row">
+            <span style="color:#484f58;font-size:13px;font-weight:500;"> CALC</span>
+            <button class="history-btn" onclick="toggleHistory()">📋 History</button>
+        </div>
+        <div class="display" id="display">
+            <div class="expression" id="expression"></div>
+            <div class="result" id="result">0</div>
+        </div>
+        <div class="buttons">
+            <button class="clear span2" onclick="clearAll()">AC</button>
+            <button class="backspace" onclick="backspace()">⌫</button>
+            <button class="op" onclick="inputOp('÷')">÷</button>
+
+            <button class="num" onclick="inputNum('7')">7</button>
+            <button class="num" onclick="inputNum('8')">8</button>
+            <button class="num" onclick="inputNum('9')">9</button>
+            <button class="op" onclick="inputOp('×')">×</button>
+
+            <button class="num" onclick="inputNum('4')">4</button>
+            <button class="num" onclick="inputNum('5')">5</button>
+            <button class="num" onclick="inputNum('6')">6</button>
+            <button class="op" onclick="inputOp('−')">−</button>
+
+            <button class="num" onclick="inputNum('1')">1</button>
+            <button class="num" onclick="inputNum('2')">2</button>
+            <button class="num" onclick="inputNum('3')">3</button>
+            <button class="op" onclick="inputOp('+')">+</button>
+
+            <button class="num" onclick="inputNum('0')">0</button>
+            <button class="num" onclick="inputDot()">.</button>
+            <button class="num" onclick="toggleSign()">±</button>
+            <button class="equals" onclick="calculate()">=</button>
+        </div>
+        <div class="badge">⌨️ keyboard supported</div>
+    </div>
+
+    <!-- History Overlay -->
+    <div class="history-overlay" id="historyOverlay" onclick="closeHistory(event)">
+        <div class="history-panel" onclick="event.stopPropagation()">
+            <h3>📋 History</h3>
+            <div class="history-list" id="historyList">
+                <div class="history-empty">No calculations yet</div>
+            </div>
+            <div class="history-actions">
+                <button class="clear-history" onclick="clearHistory()">Clear All</button>
+                <button class="close-history" onclick="closeHistory()">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const state = {
+            current: '0',
+            expression: '',
+            operator: null,
+            prev: null,
+            justEvaluated: false,
+            history: JSON.parse(localStorage.getItem('calcHistory') || '[]'),
+            error: false,
+        };
+
+        const resultEl = document.getElementById('result');
+        const exprEl = document.getElementById('expression');
+
+        function render() {
+            resultEl.textContent = state.current;
+            exprEl.textContent = state.expression;
+            // Auto-shrink long numbers
+            const len = state.current.replace(/[-,.]/g,'').length;
+            resultEl.className = 'result' + (len > 10 ? ' xsmall' : len > 7 ? ' small' : '');
+        }
+
+        function inputNum(n) {
+            if (state.error) { clearAll(); return; }
+            if (state.justEvaluated) {
+                state.current = n;
+                state.expression = '';
+                state.justEvaluated = false;
+                render();
+                return;
+            }
+            if (state.current === '0' && n !== '.') {
+                state.current = n;
+            } else {
+                if (state.current.replace(/[.-]/g,'').length >= 15) return;
+                state.current += n;
+            }
+            render();
+        }
+
+        function inputDot() {
+            if (state.error) { clearAll(); return; }
+            if (state.justEvaluated) {
+                state.current = '0.';
+                state.expression = '';
+                state.justEvaluated = false;
+                render();
+                return;
+            }
+            if (!state.current.includes('.')) {
+                state.current += '.';
+            }
+            render();
+        }
+
+        function toggleSign() {
+            if (state.error || state.current === '0') return;
+            state.current = state.current.startsWith('-')
+                ? state.current.slice(1)
+                : '-' + state.current;
+            render();
+        }
+
+        function inputOp(op) {
+            if (state.error) { clearAll(); return; }
+            if (state.justEvaluated) {
+                state.operator = op;
+                state.prev = state.current;
+                state.expression = state.current + ' ' + op + ' ';
+                state.justEvaluated = false;
+                render();
+                return;
+            }
+            if (state.operator) {
+                calculate(true);
+                state.operator = op;
+                state.expression = state.prev + ' ' + op + ' ';
+                render();
+                return;
+            }
+            state.operator = op;
+            state.prev = state.current;
+            state.expression = state.current + ' ' + op + ' ';
+            render();
+        }
+
+        function calculate(chaining) {
+            if (state.error) return;
+            if (!state.operator) return;
+
+            const a = parseFloat(state.prev);
+            const b = parseFloat(state.current);
+            if (isNaN(a) || isNaN(b)) return;
+
+            let result;
+            switch (state.operator) {
+                case '+': result = a + b; break;
+                case '−': result = a - b; break;
+                case '×': result = a * b; break;
+                case '÷':
+                    if (b === 0) {
+                        state.error = true;
+                        state.current = 'Error';
+                        state.expression = 'Cannot divide by zero';
+                        render();
+                        document.getElementById('display').classList.add('error-shake');
+                        setTimeout(() => document.getElementById('display').classList.remove('error-shake'), 300);
+                        return;
+                    }
+                    result = a / b;
+                    break;
+                default: return;
+            }
+
+            // Handle floating point precision
+            result = parseFloat(result.toPrecision(12));
+
+            const fullExpr = state.prev + ' ' + state.operator + ' ' + state.current + ' =';
+            const displayResult = Number.isInteger(result) ? result.toString() : result.toString();
+
+            state.current = displayResult;
+            if (!chaining) {
+                state.expression = fullExpr;
+                addHistory(fullExpr, displayResult);
+            }
+            state.prev = displayResult;
+            state.operator = null;
+            state.justEvaluated = true;
+            render();
+        }
+
+        function clearAll() {
+            state.current = '0';
+            state.expression = '';
+            state.operator = null;
+            state.prev = null;
+            state.justEvaluated = false;
+            state.error = false;
+            document.getElementById('display').classList.remove('error-shake');
+            render();
+        }
+
+        function backspace() {
+            if (state.error) { clearAll(); return; }
+            if (state.justEvaluated) { clearAll(); return; }
+            if (state.current.length <= 1 || (state.current.length === 2 && state.current.startsWith('-'))) {
+                state.current = '0';
+            } else {
+                state.current = state.current.slice(0, -1);
+            }
+            render();
+        }
+
+        // History
+        function addHistory(expr, result) {
+            state.history.unshift({ expr, result, ts: Date.now() });
+            if (state.history.length > 50) state.history.pop();
+            localStorage.setItem('calcHistory', JSON.stringify(state.history));
+            renderHistory();
+        }
+
+        function renderHistory() {
+            const list = document.getElementById('historyList');
+            if (state.history.length === 0) {
+                list.innerHTML = '<div class="history-empty">No calculations yet</div>';
+                return;
+            }
+            list.innerHTML = state.history.map(h =>
+                `<div class="history-item" onclick="recall('${h.result.replace(/'/g, "\\'")}')">
+                    <div class="h-expr">${escapeHtml(h.expr)}</div>
+                    <div class="h-result">${escapeHtml(h.result)}</div>
+                </div>`
+            ).join('');
+        }
+
+        function recall(val) {
+            state.current = val;
+            state.justEvaluated = true;
+            state.error = false;
+            render();
+            closeHistory();
+        }
+
+        function toggleHistory() {
+            document.getElementById('historyOverlay').classList.toggle('open');
+            renderHistory();
+        }
+
+        function closeHistory(e) {
+            if (e && e.target !== e.currentTarget) return;
+            document.getElementById('historyOverlay').classList.remove('open');
+        }
+
+        function clearHistory() {
+            state.history = [];
+            localStorage.removeItem('calcHistory');
+            renderHistory();
+        }
+
+        function escapeHtml(s) {
+            return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        }
+
+        // Keyboard support
+        document.addEventListener('keydown', e => {
+            if (document.getElementById('historyOverlay').classList.contains('open')) {
+                if (e.key === 'Escape') closeHistory();
+                return;
+            }
+            if (e.key >= '0' && e.key <= '9') { inputNum(e.key); return; }
+            if (e.key === '.') { inputDot(); return; }
+            if (e.key === 'Enter' || e.key === '=') { e.preventDefault(); calculate(); return; }
+            if (e.key === 'Backspace') { backspace(); return; }
+            if (e.key === 'Escape') { clearAll(); return; }
+            if (e.key === '+') { inputOp('+'); return; }
+            if (e.key === '-') { inputOp('−'); return; }
+            if (e.key === '*') { inputOp('×'); return; }
+            if (e.key === '/') { e.preventDefault(); inputOp('÷'); return; }
+        });
+
+        render();
+        renderHistory();
+    </script>
+</body>
+</html>
